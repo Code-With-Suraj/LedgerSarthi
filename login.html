@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - Enterprise VLMS Portal powered by LedgerSarthi</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <style>
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background: radial-gradient(circle at top right, #1e293b, #090d16);
+    }
+    .login-container {
+      width: 100%;
+      max-width: 420px;
+    }
+    .login-header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+    .login-logo {
+      width: 64px;
+      height: 64px;
+      border-radius: var(--radius-md);
+      margin-bottom: 1rem;
+      object-fit: cover;
+      border: 1px solid var(--border-color);
+    }
+    .login-subtitle {
+      color: var(--text-secondary);
+      font-size: 0.875rem;
+      margin-top: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="login-container">
+    <div class="glass-card">
+      <div class="login-header">
+        <img id="company-logo" src="https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=120&auto=format&fit=crop&q=60" alt="VLMS Logo" class="login-logo">
+        <h2 id="company-name">Enterprise VLMS Portal</h2>
+        <p class="login-subtitle">powered by <span style="color: var(--color-primary); font-weight: 600;">LedgerSarthi</span></p>
+      </div>
+
+      <form id="login-form">
+        <div class="form-group">
+          <label class="form-label" for="username">Username</label>
+          <input type="text" id="username" class="form-control" placeholder="Enter username" required autocomplete="username">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <input type="password" id="password" class="form-control" placeholder="Enter password" required autocomplete="current-password">
+        </div>
+
+        <div class="form-group" style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.5rem;">
+          <label class="checkbox-label">
+            <input type="checkbox" id="remember-me">
+            Remember Me
+          </label>
+          <a href="#" id="forgot-password" style="font-size: 0.875rem;">Forgot Password?</a>
+        </div>
+
+        <button type="submit" id="submit-btn" class="btn btn-primary" style="width: 100%; margin-top: 1.5rem; height: 45px;">
+          <span>Login</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Shared toast notifications container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- JS Scripts -->
+  <script src="js/utils.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // Dynamic branding fetch
+      API.request('getBranding').then(res => {
+        if (res.success && res.data) {
+          const brand = res.data;
+          document.title = `Login - ${brand.CompanyName} powered by LedgerSarthi`;
+          document.getElementById('company-logo').src = brand.CompanyLogo;
+          document.getElementById('company-name').innerText = brand.CompanyName;
+        }
+      }).catch(err => console.warn('Failed to load dynamic branding:', err));
+
+      // Check if already logged in
+      const currentToken = localStorage.getItem('vlms_session_token');
+      if (currentToken) {
+        window.location.href = 'index.html';
+        return;
+      }
+
+      // Restore saved username if "Remember Me" was checked previously
+      const savedUsername = localStorage.getItem('vlms_saved_username');
+      if (savedUsername) {
+        document.getElementById('username').value = savedUsername;
+        document.getElementById('remember-me').checked = true;
+      }
+
+      const loginForm = document.getElementById('login-form');
+      const submitBtn = document.getElementById('submit-btn');
+
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value;
+        const rememberMe = document.getElementById('remember-me').checked;
+        
+        // Show loading state
+        submitBtn.disabled = true;
+        submitBtn.querySelector('span').innerText = 'Logging in...';
+
+        try {
+          const res = await API.request('login', { username, password });
+          
+          if (res.success) {
+            Toast.show('Login successful! Redirecting...', 'success');
+            
+            // Save session
+            localStorage.setItem('vlms_session_token', res.token);
+            localStorage.setItem('vlms_user_profile', JSON.stringify(res.user));
+            
+            if (rememberMe) {
+              localStorage.setItem('vlms_saved_username', username);
+            } else {
+              localStorage.removeItem('vlms_saved_username');
+            }
+
+            // Redirect to SPA Dashboard
+            setTimeout(() => {
+              window.location.href = 'index.html';
+            }, 1000);
+          } else {
+            Toast.show(res.message || 'Invalid credentials.', 'error');
+            submitBtn.disabled = false;
+            submitBtn.querySelector('span').innerText = 'Login';
+          }
+        } catch (error) {
+          Toast.show('An unexpected error occurred.', 'error');
+          submitBtn.disabled = false;
+          submitBtn.querySelector('span').innerText = 'Login';
+        }
+      });
+
+      // Forgot Password notification
+      document.getElementById('forgot-password').addEventListener('click', (e) => {
+        e.preventDefault();
+        alert('Please contact your Company Accounts Administrator to reset your password.');
+      });
+    });
+  </script>
+</body>
+</html>
