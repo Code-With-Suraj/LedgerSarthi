@@ -1090,6 +1090,280 @@ const AdminPortal = {
     });
   },
 
+  // --- MONTHLY CYCLE MANAGEMENT SCREEN ---
+  async renderMonthlyCycle(container) {
+    const now = new Date();
+    const currentMonth = now.getMonth() + 1;
+    const currentYear = now.getFullYear();
+
+    container.innerHTML = `
+      <div class="glass-card" style="margin-bottom: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+          <div>
+            <h2>Monthly Cycle Management</h2>
+            <p style="color: var(--text-secondary); font-size: 0.8125rem; margin-top: 0.25rem;">
+              Automatically create pending ledger records for all active vendors at the start of each billing cycle.
+            </p>
+          </div>
+        </div>
+
+        <!-- Cycle Status Card -->
+        <div class="glass-card" id="cycle-status-card" style="margin-bottom: 1.5rem; border: 1px solid var(--border-color); position: relative; overflow: hidden;">
+          <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
+            <div id="cycle-status-indicator" style="width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0;"></div>
+            <div>
+              <div id="cycle-status-title" style="font-weight: 600; font-size: 1.125rem;">Loading...</div>
+              <div id="cycle-status-subtitle" style="font-size: 0.8125rem; color: var(--text-secondary);"></div>
+            </div>
+          </div>
+          <div id="cycle-status-details" style="display: none;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border-color);" class="responsive-grid">
+              <div style="text-align: center;">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--color-warning);" id="cs-pending">0</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Pending</div>
+              </div>
+              <div style="text-align: center;">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--color-primary);" id="cs-uploaded">0</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Uploaded</div>
+              </div>
+              <div style="text-align: center;">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--color-success);" id="cs-verified">0</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Verified</div>
+              </div>
+              <div style="text-align: center;">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--color-error);" id="cs-rejected">0</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Rejected</div>
+              </div>
+              <div style="text-align: center;">
+                <div style="font-size: 1.5rem; font-weight: 700; color: #f59e0b;" id="cs-correction">0</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Correction</div>
+              </div>
+              <div style="text-align: center;">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--text-muted);" id="cs-nosubmission">0</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">No Submission</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Manual Cycle Execution Controls -->
+        <div class="glass-card" style="border: 1px solid var(--border-color);">
+          <h3 style="margin-bottom: 0.5rem;">Execute Monthly Cycle</h3>
+          <p style="color: var(--text-secondary); font-size: 0.8125rem; margin-bottom: 1.5rem;">
+            Manually trigger a cycle for a specific month. This will create "Pending" ledger entries for all active vendors who have not yet submitted.
+          </p>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1.5fr 1.5fr; gap: 1rem; align-items: end;" class="responsive-grid">
+            <div>
+              <label class="form-label" for="cycle-month">Month</label>
+              <select id="cycle-month" class="form-control">
+                ${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${i + 1 === currentMonth ? 'selected' : ''}>${Format.month(i + 1)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="form-label" for="cycle-year">Year</label>
+              <select id="cycle-year" class="form-control">
+                <option value="${currentYear}" selected>${currentYear}</option>
+                <option value="${currentYear + 1}">${currentYear + 1}</option>
+              </select>
+            </div>
+            <div>
+              <button class="btn btn-primary" id="run-cycle-btn" style="width: 100%;">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                Run Cycle
+              </button>
+            </div>
+            <div>
+              <button class="btn btn-secondary" id="force-run-cycle-btn" style="width: 100%;" title="Override and re-run even if cycle was already executed">
+                <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                Force Re-Run
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Execution Results Card -->
+      <div class="glass-card" id="cycle-results-card" style="display: none;">
+        <h3>Cycle Execution Results</h3>
+        <div id="cycle-results-content"></div>
+      </div>
+
+      <!-- Setup Instructions -->
+      <div class="glass-card" style="border: 1px solid rgba(59, 130, 246, 0.2);">
+        <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem;">
+          <svg width="20" height="20" fill="none" stroke="#3b82f6" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+          <h4 style="color: #3b82f6;">Automated Trigger Setup</h4>
+        </div>
+        <p style="color: var(--text-secondary); font-size: 0.875rem; line-height: 1.6;">
+          To enable automatic monthly cycle execution on the <strong>1st of every month</strong>, run the function 
+          <code style="background: var(--surface-color); padding: 0.125rem 0.5rem; border-radius: 4px; font-size: 0.8125rem;">setupMonthlyCycleTrigger()</code> 
+          once from the Google Apps Script Editor. The trigger will fire automatically at <strong>~1:00 AM</strong> on the 1st of each month, creating pending records and sending notifications to all active vendors.
+        </p>
+      </div>
+    `;
+
+    // Load current cycle status
+    const loadStatus = async (m, y) => {
+      try {
+        const res = await API.request('getCycleStatus', { month: parseInt(m), year: parseInt(y) });
+        if (res.success) {
+          const indicator = document.getElementById('cycle-status-indicator');
+          const title = document.getElementById('cycle-status-title');
+          const subtitle = document.getElementById('cycle-status-subtitle');
+          const details = document.getElementById('cycle-status-details');
+
+          if (res.isCycleRun) {
+            indicator.style.background = '#10b981';
+            indicator.style.boxShadow = '0 0 8px rgba(16, 185, 129, 0.5)';
+            title.innerText = `${res.monthName} ${res.year} — Cycle Executed ✓`;
+            subtitle.innerText = `Last run: ${Format.date(res.lastRunDate)} • ${res.totalActiveVendors} active vendors`;
+          } else {
+            indicator.style.background = '#f59e0b';
+            indicator.style.boxShadow = '0 0 8px rgba(245, 158, 11, 0.5)';
+            title.innerText = `${res.monthName} ${res.year} — Cycle Not Executed`;
+            subtitle.innerText = `${res.totalActiveVendors} active vendors awaiting cycle initialization`;
+          }
+
+          // Update stats
+          details.style.display = 'block';
+          document.getElementById('cs-pending').innerText = res.stats.pending;
+          document.getElementById('cs-uploaded').innerText = res.stats.uploaded;
+          document.getElementById('cs-verified').innerText = res.stats.verified;
+          document.getElementById('cs-rejected').innerText = res.stats.rejected;
+          document.getElementById('cs-correction').innerText = res.stats.correctionRequired;
+          document.getElementById('cs-nosubmission').innerText = res.stats.noSubmission;
+        }
+      } catch (err) {
+        console.error('Failed to load cycle status:', err);
+      }
+    };
+
+    // Initial load
+    loadStatus(currentMonth, currentYear);
+
+    // Refresh status when month/year changes
+    const refreshStatus = () => {
+      const m = document.getElementById('cycle-month').value;
+      const y = document.getElementById('cycle-year').value;
+      loadStatus(m, y);
+    };
+    document.getElementById('cycle-month').addEventListener('change', refreshStatus);
+    document.getElementById('cycle-year').addEventListener('change', refreshStatus);
+
+    // Show execution results
+    const showResults = (result) => {
+      const card = document.getElementById('cycle-results-card');
+      const content = document.getElementById('cycle-results-content');
+      card.style.display = 'block';
+
+      if (result.success) {
+        content.innerHTML = `
+          <div style="margin-top: 1rem; padding: 1rem; border-radius: 8px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3);">
+            <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
+              <svg width="20" height="20" fill="none" stroke="#10b981" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+              <strong style="color: var(--color-success);">${result.message}</strong>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-bottom: 1rem;" class="responsive-grid">
+              <div style="text-align: center; padding: 0.75rem; background: var(--surface-color); border-radius: 6px;">
+                <div style="font-size: 1.5rem; font-weight: 700;">${result.totalActiveVendors}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Active Vendors</div>
+              </div>
+              <div style="text-align: center; padding: 0.75rem; background: var(--surface-color); border-radius: 6px;">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--color-warning);">${result.created}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Records Created</div>
+              </div>
+              <div style="text-align: center; padding: 0.75rem; background: var(--surface-color); border-radius: 6px;">
+                <div style="font-size: 1.5rem; font-weight: 700; color: var(--text-secondary);">${result.skipped}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Already Submitted</div>
+              </div>
+            </div>
+            ${result.pendingVendors && result.pendingVendors.length > 0 ? `
+              <div style="font-size: 0.8125rem; color: var(--text-secondary);">
+                <strong>Pending vendors:</strong> ${result.pendingVendors.join(', ')}
+              </div>
+            ` : ''}
+            <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem;">Executed at: ${Format.date(result.executedAt)}</div>
+          </div>
+        `;
+      } else {
+        const isAlreadyRun = result.alreadyRun;
+        content.innerHTML = `
+          <div style="margin-top: 1rem; padding: 1rem; border-radius: 8px; background: rgba(${isAlreadyRun ? '245, 158, 11' : '239, 68, 68'}, 0.1); border: 1px solid rgba(${isAlreadyRun ? '245, 158, 11' : '239, 68, 68'}, 0.3);">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+              <svg width="20" height="20" fill="none" stroke="${isAlreadyRun ? '#f59e0b' : '#ef4444'}" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+              <strong style="color: ${isAlreadyRun ? '#f59e0b' : 'var(--color-error)'};">${result.message}</strong>
+            </div>
+            ${isAlreadyRun ? `<p style="font-size: 0.8125rem; color: var(--text-secondary); margin-top: 0.5rem;">Use the <strong>"Force Re-Run"</strong> button if you need to re-execute this cycle.</p>` : ''}
+          </div>
+        `;
+      }
+
+      // Smooth scroll to results
+      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+
+    // Run Cycle Button
+    document.getElementById('run-cycle-btn').addEventListener('click', () => {
+      const month = document.getElementById('cycle-month').value;
+      const year = document.getElementById('cycle-year').value;
+      const monthName = Format.month(parseInt(month));
+
+      App.confirm(
+        'Execute Monthly Cycle',
+        `Are you sure you want to run the monthly cycle for ${monthName} ${year}? This will create "Pending" ledger entries for all active vendors who haven't yet submitted.`,
+        async () => {
+          const btn = document.getElementById('run-cycle-btn');
+          btn.disabled = true;
+          btn.innerHTML = `<div class="spinner" style="width: 16px; height: 16px; border-width: 2px; display: inline-block; margin-right: 0.5rem;"></div> Running...`;
+
+          const res = await API.request('runMonthlyCycle', { month: parseInt(month), year: parseInt(year) });
+          showResults(res);
+          
+          if (res.success) {
+            Toast.show('Monthly cycle completed successfully!', 'success');
+          } else {
+            Toast.show(res.message || 'Cycle execution failed', res.alreadyRun ? 'warning' : 'error');
+          }
+          
+          btn.disabled = false;
+          btn.innerHTML = `<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> Run Cycle`;
+          refreshStatus();
+        }
+      );
+    });
+
+    // Force Re-Run Button
+    document.getElementById('force-run-cycle-btn').addEventListener('click', () => {
+      const month = document.getElementById('cycle-month').value;
+      const year = document.getElementById('cycle-year').value;
+      const monthName = Format.month(parseInt(month));
+
+      App.confirm(
+        'Force Re-Run Monthly Cycle',
+        `⚠️ WARNING: This will override the existing cycle execution for ${monthName} ${year} and create new "Pending" entries for vendors who still haven't submitted. Existing records will not be duplicated. Continue?`,
+        async () => {
+          const btn = document.getElementById('force-run-cycle-btn');
+          btn.disabled = true;
+          btn.innerHTML = `<div class="spinner" style="width: 16px; height: 16px; border-width: 2px; display: inline-block; margin-right: 0.5rem;"></div> Re-Running...`;
+
+          const res = await API.request('forceRunMonthlyCycle', { month: parseInt(month), year: parseInt(year) });
+          showResults(res);
+
+          if (res.success) {
+            Toast.show('Monthly cycle force re-run completed!', 'success');
+          } else {
+            Toast.show(res.message || 'Force re-run failed', 'error');
+          }
+
+          btn.disabled = false;
+          btn.innerHTML = `<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg> Force Re-Run`;
+          refreshStatus();
+        }
+      );
+    });
+  },
+
   // --- ACTIVITY AUDIT LOG RENDERER ---
   async renderActivityLog(container) {
     container.innerHTML = `
@@ -1120,6 +1394,7 @@ const AdminPortal = {
               <option value="REJECTED">REJECTED</option>
               <option value="CREATE_VENDOR">CREATE_VENDOR</option>
               <option value="UPDATE">UPDATE</option>
+              <option value="MONTHLY_CYCLE">MONTHLY_CYCLE</option>
             </select>
           </div>
           <button class="btn btn-secondary" id="log-reset-btn">Reset</button>
